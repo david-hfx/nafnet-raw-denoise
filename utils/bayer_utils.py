@@ -58,65 +58,57 @@ class BayerConverter:
         cfa_pattern: Union[Tuple, list, np.ndarray]
     ) -> Union[torch.Tensor, np.ndarray]:
         """
-        将任意 Bayer 模式的 4 通道数据转换为 RGGB
+        将任意 Bayer 模式的 4 通道数据转换为 RGGB (通过通道重排)
+
+        Bayer 2x2 块对应的 4 通道顺序通常为:
+        - index 0: [0, 0]
+        - index 1: [0, 1]
+        - index 2: [1, 0]
+        - index 3: [1, 1]
 
         Args:
             raw_4ch: 4 通道 RAW 数据 [4, H, W]
-                     通道顺序对应原始 CFA 模式
-            cfa_pattern: CFA 模式元组，如 (0, 1, 1, 2) 表示 RGGB
+            cfa_pattern: CFA 模式元组，例如 (1, 0, 2, 1) 表示 GRBG
 
         Returns:
             RGGB 格式的 4 通道数据 [4, H, W]
-
-        转换方式:
-            RGGB: 无操作
-            BGGR: 180° 旋转 (相当于上下翻转 + 左右翻转)
-            GRBG: 转置 (交换 H 和 W)
-            GBRG: 转置 + 180° 旋转
         """
         # 解析 CFA 模式
         if hasattr(cfa_pattern, 'flatten'):
             cfa_pattern = cfa_pattern.flatten()
-        if isinstance(cfa_pattern, np.ndarray):
-            cfa_pattern = tuple(int(x) for x in cfa_pattern[:4])
-        else:
-            cfa_pattern = tuple(int(x) for x in cfa_pattern[:4])
+        
+        # 统一格式为 tuple
+        p = tuple(int(x) for x in cfa_pattern[:4])
 
-        # 判断输入类型
-        is_torch = isinstance(raw_4ch, torch.Tensor)
+        # 定义目标 RGGB 的成分索引 (0=R, 1=G, 2=B)
+        # 目标顺序: R(0), G(1), G(1), B(2)
+        
+        # 查找当前模式中各成分的位置
+        # 注意：如果有两个 G，我们需要区分它们或仅仅保持相对顺序
+        # 这里我们直接映射 4 个槽位
+        
+        # 映射表定义: 从当前模式索引到 RGGB 模式索引
+        # RGGB: (0, 1, 1, 2) -> 索引 [0, 1, 2, 3]
+        # GRBG: (1, 0, 2, 1) ->我们需要 [1, 0, 3, 2] 这样的重排吗？
+        # 简单做法：直接根据模式匹配
+        
+        mapping = {
+            (0, 1, 1, 2): [0, 1, 2, 3],  # RGGB -> RGGB (0,1,1,2)
+            (2, 1, 1, 0): [3, 1, 2, 0],  # BGGR -> RGGB (0,1,1,2)
+            (1, 0, 2, 1): [1, 0, 3, 2],  # GRBG -> RGGB (0,1,1,2)
+            (1, 2, 0, 1): [2, 0, 1, 3],  # GBRG -> RGGB (0,1,1,2)
+        }
 
-        # RGGB: 无需转换
-        if cfa_pattern == (0, 1, 1, 2):
+        if p not in mapping:
+            print(f"警告: 未知的 CFA 模式 {p}，无法精确重排。返回原始数据。")
             return raw_4ch
-
-        # BGGR: 180° 旋转
-        elif cfa_pattern == (2, 1, 1, 0):
-            # 旋转 180°: 上下翻转 + 左右翻转
-            if is_torch:
-                return torch.flip(raw_4ch, [1, 2])
-            else:
-                return np.flip(raw_4ch, [1, 2])
-
-        # GRBG: 转置
-        elif cfa_pattern == (1, 0, 2, 1):
-            # 转置: 交换 H 和 W 维度
-            if is_torch:
-                return raw_4ch.transpose(1, 2)
-            else:
-                return raw_4ch.transpose(0, 2, 1)
-
-        # GBRG: 转置 + 180° 旋转
-        elif cfa_pattern == (1, 2, 0, 1):
-            if is_torch:
-                # 先转置再旋转
-                return torch.flip(raw_4ch.transpose(1, 2), [1, 2])
-            else:
-                return np.flip(raw_4ch.transpose(0, 2, 1), [1, 2])
-
+        
+        idx = mapping[p]
+        
+        if isinstance(raw_4ch, torch.Tensor):
+            return raw_4ch[idx, :, :]
         else:
-            # 未知模式，保持不变并警告
-            print(f"警告: 未知的 CFA 模式 {cfa_pattern}，保持原始数据")
-            return raw_4ch
+            return raw_4ch[idx, :, :]
 
     @staticmethod
     def get_pattern_string(cfa_pattern: Union[Tuple, list, np.ndarray]) -> str:

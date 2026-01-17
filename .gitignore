@@ -1,5 +1,6 @@
 # User requested folders
-data/
+data/*
+!data/*.py
 outputs/
 .claude/
 .vscode/

@@ -199,9 +199,10 @@ def validate(model, val_loader, device, epoch):
 
     pbar = tqdm(val_loader, desc=f"Epoch {epoch} 验证")
 
-    for noisy, noise in pbar:
+    for noisy, clean, meta in pbar:
         noisy = noisy.to(device)
-        noise = noise.to(device)
+        clean = clean.to(device)
+        noise = noisy - clean
 
         # 检查输入数据有效性
         if torch.isnan(noisy).any() or torch.isinf(noisy).any():
@@ -226,7 +227,7 @@ def validate(model, val_loader, device, epoch):
 
         # 计算降噪结果
         denoised = noisy - pred_noise
-        clean = noisy - noise
+        # clean 已经从 dataset 获取
 
         # Clamp 到合理范围
         denoised = torch.clamp(denoised, 0.0, 1.0)
@@ -279,9 +280,10 @@ def train_one_epoch(
 
     pbar = tqdm(train_loader, desc=f"Epoch {epoch} 训练")
 
-    for batch_idx, (noisy, noise) in enumerate(pbar):
+    for batch_idx, (noisy, clean, meta) in enumerate(pbar):
         noisy = noisy.to(device)
-        noise = noise.to(device)
+        clean = clean.to(device)
+        noise = noisy - clean
 
         optimizer.zero_grad()
 

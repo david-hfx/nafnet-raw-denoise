@@ -214,8 +214,7 @@ def main():
     print("\n生成对比图像...")
     for idx in tqdm(range(len(val_dataset))):
         # 获取数据
-        noisy, noise = val_dataset[idx]
-        gt = noisy - noise  # 真值
+        noisy, gt, meta = val_dataset[idx]
 
         # 如果需要中心裁剪
         if ValConfig.CENTER_CROP:
